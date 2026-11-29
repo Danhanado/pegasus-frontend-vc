@@ -28,7 +28,7 @@
 
 // For type registration
 #include "model/Api.h"
-#include "model/audio/BgmPlayer.h"
+#include "model/audio/AudioPlayer.h"
 #include "model/keys/Key.h"
 #include "model/gaming/Assets.h"
 #include "model/gaming/GameFile.h"
@@ -186,7 +186,7 @@ Backend::Backend(const CliArgs& args)
     m_api_public = new model::ApiObject(args);
     m_api_private = new model::Internal(args);
 
-    m_audio = new BgmPlayer(); // Dan
+    m_audio = new AudioPlayer(); // Dan
 
     m_frontend = new FrontendLayer(m_api_public, m_api_private, m_audio);
     m_launcher = new ProcessLauncher();

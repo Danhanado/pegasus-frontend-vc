@@ -72,7 +72,7 @@ void BgmPlayer::loadTrack(const QUrl& filePath, float volume){
         return;
     }
 
-    m_bgmFile = m_bgmPath.toUtf8().constData();
+    m_bgmFile = m_bgmPath.toUtf8();
 
     //Initialize the decoder directly from the OGG file
     ma_result result = ma_decoder_init_file(m_bgmFile, nullptr, &m_decoder);
@@ -111,9 +111,11 @@ void BgmPlayer::loadTrack(const QUrl& filePath, float volume){
 
 }
 
-void BgmPlayer::playMusic(){
+void BgmPlayer::playMusic(bool fromStart){
     if (!m_engineReady || !m_bgmReady){return;}
-    ma_sound_seek_to_pcm_frame(&m_music, 0);
+
+    int startSmpl = fromStart ? 0 : m_loopStart; // Can be fed an argument to start from the loop point instead of smpl 0
+    ma_sound_seek_to_pcm_frame(&m_music, startSmpl);
     m_fadeTimer.stop();
     if (ma_sound_start(&m_music) != MA_SUCCESS) {
         qWarning() << "miniaudio: failed to start music:" << m_bgmPath;
@@ -147,16 +149,16 @@ bool BgmPlayer::isPlaying(){
 }
 
 
-void BgmPlayer::setOggLoop(const char* fileName, ma_decoder* decoder){
-    stb_vorbis* vorbis = stb_vorbis_open_filename(fileName, 0, nullptr);
-    if (!vorbis){return;}
+void BgmPlayer::setOggLoop(const QByteArray& fileName, ma_decoder* decoder){
+    stb_vorbis* vorbis = stb_vorbis_open_filename(fileName.constData(), 0, nullptr);
+    if (!vorbis){qWarning() << "miniaudio: stb_vorbis failed to open" << fileName; return;}
 
-    const ma_uint64 totalSamples = stb_vorbis_stream_length_in_samples(vorbis);
+    const ma_uint64 totalSmpl = stb_vorbis_stream_length_in_samples(vorbis);
     const stb_vorbis_comment comment = stb_vorbis_get_comment(vorbis);
 
-    ma_uint64 loopStart = 0;
-    ma_uint64 loopEnd = totalSamples;
-    ma_uint64 loopLength = 0;
+    m_loopStart = 0;
+    m_loopEnd = totalSmpl;
+    m_loopLength = 0;
     bool hasLoopStart = false;
     bool hasLoopEnd = false;
     bool hasLoopLength = false;
@@ -171,13 +173,13 @@ void BgmPlayer::setOggLoop(const char* fileName, ma_decoder* decoder){
         const ma_uint64 tagValue = entry.mid(tagValueIndex+1).trimmed().toULongLong();
 
         if (tagLabel == QLatin1String("LOOPSTART") || tagLabel == QLatin1String("LOOP_START")){
-            loopStart = tagValue;
+            m_loopStart = tagValue;
             hasLoopStart = true;
         }else if (tagLabel == QLatin1String("LOOPEND") || tagLabel == QLatin1String("LOOP_END")){
-            loopEnd = tagValue;
+            m_loopEnd = tagValue;
             hasLoopEnd = true;
         }else if (tagLabel == QLatin1String("LOOPLENGTH") || tagLabel == QLatin1String("LOOP_LENGTH")){
-            loopLength = tagValue;
+            m_loopLength = tagValue;
             hasLoopLength = true;
         }
         if (hasLoopStart && (hasLoopEnd || hasLoopLength)){break;} // Only needs START + END or LENGTH
@@ -186,21 +188,17 @@ void BgmPlayer::setOggLoop(const char* fileName, ma_decoder* decoder){
     stb_vorbis_close(vorbis);
     if (hasLoopStart){
         if (hasLoopEnd){
-            if (loopEnd > loopStart){
-                ma_data_source_set_loop_point_in_pcm_frames(decoder, loopStart, loopEnd);
+            if (m_loopEnd > m_loopStart){
+                ma_data_source_set_loop_point_in_pcm_frames(decoder, m_loopStart, m_loopEnd);
             }
         }else if (hasLoopLength){
-            ma_data_source_set_loop_point_in_pcm_frames(decoder, loopStart, loopStart+loopLength);
+            ma_data_source_set_loop_point_in_pcm_frames(decoder, m_loopStart, m_loopStart+m_loopLength);
         }
     }else{
-        ma_data_source_set_loop_point_in_pcm_frames(decoder, loopStart, loopEnd);
+        ma_data_source_set_loop_point_in_pcm_frames(decoder, m_loopStart, m_loopEnd);
     }
 }
 
-void BgmPlayer::suspendEngine(){
-    if (m_engineReady){ma_engine_stop(&m_engine);}
-}
+void BgmPlayer::suspendEngine(){if (m_engineReady){ma_engine_stop(&m_engine);}}
 
-void BgmPlayer::resumeEngine(){
-    if (m_engineReady){ma_engine_start(&m_engine);}
-}
+void BgmPlayer::resumeEngine(){if (m_engineReady){ma_engine_start(&m_engine);}}

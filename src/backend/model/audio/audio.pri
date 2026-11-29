@@ -1,6 +1,8 @@
 HEADERS += \
-    $$PWD/BgmPlayer.h
+    $$PWD/AudioPlayer.h \
+    $$PWD/AudioEngine.h
 
 SOURCES += \
-    $$PWD/BgmPlayer.cpp \
+    $$PWD/AudioPlayer.cpp \
+    $$PWD/AudioEngine.cpp \
     $$PWD/miniaudio_impl.cpp

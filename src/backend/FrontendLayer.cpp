@@ -46,7 +46,7 @@ QNetworkAccessManager* DiskCachedNAMFactory::create(QObject* parent)
 } // namespace
 
 
-FrontendLayer::FrontendLayer(QObject* const api_public, QObject* const api_private, BgmPlayer* const audio, QObject* parent)
+FrontendLayer::FrontendLayer(QObject* const api_public, QObject* const api_private, AudioPlayer* const audio, QObject* parent)
     : QObject(parent)
     , m_api_public(api_public)
     , m_api_private(api_private)

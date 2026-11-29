@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "model/audio/BgmPlayer.h"
+#include "model/audio/AudioPlayer.h"
 #include <QObject>
 
 class QQmlApplicationEngine;
@@ -38,7 +38,7 @@ class FrontendLayer : public QObject {
     Q_OBJECT
 
 public:
-    explicit FrontendLayer(QObject* const api_public, QObject* const api_private, BgmPlayer* const audio, QObject* parent = nullptr);
+    explicit FrontendLayer(QObject* const api_public, QObject* const api_private, AudioPlayer* const audio, QObject* parent = nullptr);
 
     void rebuild();
     void teardown();
@@ -54,6 +54,6 @@ signals:
 private:
     QObject* const m_api_public;
     QObject* const m_api_private;
-    BgmPlayer* const m_audio;
+    AudioPlayer* const m_audio;
     QQmlApplicationEngine* m_engine;
 };

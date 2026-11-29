@@ -18,7 +18,7 @@ public:
 
     bool isPlaying();
     Q_INVOKABLE void loadTrack(const QUrl& filePath, float volume);
-    Q_INVOKABLE void playMusic();
+    Q_INVOKABLE void playMusic(bool fromStart = true);
     Q_INVOKABLE void stopMusic();
     Q_INVOKABLE void setMusicVolume(float volume);
     Q_INVOKABLE void fadeOutMusic(int duration);
@@ -37,7 +37,7 @@ private:
     ma_sound m_music;
 
     QString m_bgmPath;
-    const char* m_bgmFile;
+    QByteArray m_bgmFile;
     QTimer m_fadeTimer;
     bool m_isFadingOut = false;
 
@@ -46,9 +46,9 @@ private:
     bool m_playing;
 
     float m_bgmVolume = 1.0f;
-    int m_loopStart;
+    int m_loopStart = 0;
     int m_loopEnd;
-    int m_loopLength;
+    int m_loopLength = 0;
 
-    void setOggLoop(const char* fileName, ma_decoder* decoder);
+    void setOggLoop(const QByteArray& fileName, ma_decoder* decoder);
 };
