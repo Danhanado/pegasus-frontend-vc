@@ -28,7 +28,9 @@
 
 // For type registration
 #include "model/Api.h"
-#include "model/audio/AudioPlayer.h"
+#include "model/audio/AudioEngine.h"
+#include "model/audio/MusicPlayer.h"
+#include "model/audio/SoundEffectPlayer.h"
 #include "model/keys/Key.h"
 #include "model/gaming/Assets.h"
 #include "model/gaming/GameFile.h"
@@ -113,6 +115,10 @@ void register_api_classes()
     qqsfpm::registerFiltersTypes();
     qqsfpm::registerProxyRoleTypes();
     qqsfpm::registerQQmlSortFilterProxyModelTypes();
+    //miniaudio
+    qmlRegisterType<MusicPlayer>("Miniaudio", 1, 0, "MusicPlayer");
+    qmlRegisterType<SoundEffectPlayer>("Miniaudio", 1, 0, "SoundEffectPlayer");
+    qmlRegisterSingletonInstance("Miniaudio", 1, 0, "AudioEngine", &AudioEngine::instance());
 }
 
 void on_app_close(AppCloseType type)
@@ -186,9 +192,7 @@ Backend::Backend(const CliArgs& args)
     m_api_public = new model::ApiObject(args);
     m_api_private = new model::Internal(args);
 
-    m_audio = new AudioPlayer(); // Dan
-
-    m_frontend = new FrontendLayer(m_api_public, m_api_private, m_audio);
+    m_frontend = new FrontendLayer(m_api_public, m_api_private);
     m_launcher = new ProcessLauncher();
     m_providerman = new ProviderManager();
 
@@ -213,6 +217,8 @@ Backend::Backend(const CliArgs& args)
     QObject::connect(m_launcher, &ProcessLauncher::processLaunchOk,
                      m_api_public, &model::ApiObject::onGameLaunchOk);
 
+
+
     QObject::connect(m_api_public, &model::ApiObject::gameFileLaunched,
                      m_providerman, &ProviderManager::onGameLaunched);
 
@@ -222,15 +228,17 @@ Backend::Backend(const CliArgs& args)
     QObject::connect(m_launcher, &ProcessLauncher::processLaunchOk,
                      [this](){ onProcessLaunched(); });
 
+
     QObject::connect(m_frontend, &FrontendLayer::teardownComplete,
                      m_launcher, &ProcessLauncher::onTeardownComplete);
 
     // when the game ends, the Launcher wakes up the Api and the Frontend
     QObject::connect(m_launcher, &ProcessLauncher::processFinished,
                      m_api_public, &model::ApiObject::onGameProcessFinished);
+    QObject::connect(m_launcher, &ProcessLauncher::processFinished,
+                     &AudioEngine::instance(), &AudioEngine::resumeEngine);
     QObject::connect(m_api_public, &model::ApiObject::gameFileFinished,
                      m_providerman, &ProviderManager::onGameFinished);
-
     QObject::connect(m_launcher, &ProcessLauncher::processFinished,
                      [this](){ onProcessFinished(); });
 
@@ -243,7 +251,6 @@ Backend::Backend(const CliArgs& args)
                      m_api_public->keysPtr(), &model::Keys::refresh_keys);
     QObject::connect(m_api_private->settingsPtr(), &model::Settings::providerReloadingRequested,
                      [this](){ onScanRequested(true); });
-
     QObject::connect(m_api_public, &model::ApiObject::favoritesChanged,
                      [this](){ onFavoritesChanged(); });
 
@@ -260,8 +267,10 @@ Backend::Backend(const CliArgs& args)
                      m_api_private->scannerPtr(), &model::ScannerState::onUiReady);
 
     // partial QML reload
+
     QObject::connect(&m_api_private->meta(), &model::Meta::qmlClearCacheRequested,
                      m_frontend, &FrontendLayer::clearCache);
+
 
     // quit/reboot/shutdown request
     QObject::connect(&m_api_private->system(), &model::System::appCloseRequested, on_app_close);

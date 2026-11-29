@@ -1,8 +1,10 @@
 HEADERS += \
-    $$PWD/AudioPlayer.h \
-    $$PWD/AudioEngine.h
+    $$PWD/AudioEngine.h \
+    $$PWD/MusicPlayer.h \
+    $$PWD/SoundEffectPlayer.h
 
 SOURCES += \
-    $$PWD/AudioPlayer.cpp \
     $$PWD/AudioEngine.cpp \
+    $$PWD/MusicPlayer.cpp \
+    $$PWD/SoundEffectPlayer.cpp \
     $$PWD/miniaudio_impl.cpp

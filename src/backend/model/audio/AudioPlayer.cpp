@@ -64,7 +64,7 @@ void AudioPlayer::loadMusic(const QUrl& filePath, float volume){
         m_musicReady = false;
     }
 
-    m_musicPath = resolveAudioPath(filePath);
+    //m_musicPath = resolveAudioPath(filePath);
 
     QFileInfo fileInfo(m_musicPath);
 

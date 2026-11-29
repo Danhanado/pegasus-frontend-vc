@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <QObject>
@@ -7,8 +6,7 @@
 
 #include "miniaudio.h"
 
-class AudioPlayer : public QObject
-{
+class AudioPlayer : public QObject{
     Q_OBJECT
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
 
