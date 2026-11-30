@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QTimer>
 #include <QUrl>
+#include <QtEndian>
 
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
@@ -82,11 +83,7 @@ void MusicPlayer::load(){
         return;
     }
 
-    //switch (detectMusicFormat(m_musicFile.left(12))){
-    //case AudioFormat::Ogg:
-       setOggLoop(m_musicFile, &m_decoder);
-        //break;
-    //}
+    setLoop(m_musicFile, &m_decoder);
 
     ma_uint32 musicFlags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_LOOPING | MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_PITCH;
 
@@ -152,6 +149,25 @@ bool MusicPlayer::isPlaying(){
 
 
 
+void MusicPlayer::setLoop(const QByteArray& musicFile, ma_decoder* decoder){
+    QFile file(QString::fromUtf8(musicFile));
+    if (!file.open(QIODevice::ReadOnly)) {return;}
+
+    const QByteArray header = file.read(12);
+
+    switch (detectMusicFormat(header)) {
+    case AudioFormat::Ogg:
+        file.close();
+        setOggLoop(musicFile, decoder);
+        break;
+    case AudioFormat::Wav:
+        setWavLoop(file, decoder);
+        break;
+    default:
+        break;
+    }
+}
+
 MusicPlayer::AudioFormat MusicPlayer::detectMusicFormat(const QByteArray& fileHeader) const{
     if (fileHeader.startsWith("OggS")){return AudioFormat::Ogg;}
     if (fileHeader.startsWith("fLaC")){return AudioFormat::Flac;}
@@ -160,9 +176,48 @@ MusicPlayer::AudioFormat MusicPlayer::detectMusicFormat(const QByteArray& fileHe
 
     return AudioFormat::Unknown;
 }
-//void MusicPlayer::setLoop(const QByteArray& musicFile, ma_decoder* decoder){}
+
+void MusicPlayer::setWavLoop(QFile& musicFile, ma_decoder* decoder){
+    ma_uint64 totalSmpl = 0;
+    ma_decoder_get_length_in_pcm_frames(decoder, &totalSmpl);
+
+    m_loopStart = 0;
+    m_loopEnd = totalSmpl;
+    m_loopLength = 0;
+    bool hasLoop = false;
+
+    while (!musicFile.atEnd()) {
+        const QByteArray chunk = musicFile.read(8);
+        if (chunk.size() < 8) {
+            break;
+        }
+
+        const quint32 size = qFromLittleEndian<quint32>(chunk.constData() + 4);
+
+        if (chunk.startsWith("smpl") && size >= 60) {
+            const QByteArray smpl = musicFile.read(60);
+            if (smpl.size() >= 60 && qFromLittleEndian<quint32>(smpl.constData() + 28) > 0) {
+                m_loopStart = qFromLittleEndian<quint32>(smpl.constData() + 44);
+                m_loopEnd = qFromLittleEndian<quint32>(smpl.constData() + 48);
+                hasLoop = true;
+            }
+            break;
+        }
+
+        // Jump over chunk data (RIFF chunks are padded to even byte boundaries)
+        if (!musicFile.seek(musicFile.pos() + static_cast<qint64>(size) + (size % 2))) {
+            break;
+        }
+    }
+
+    if (hasLoop && m_loopEnd > m_loopStart) {
+        ma_data_source_set_loop_point_in_pcm_frames(decoder, m_loopStart, m_loopEnd);
+    } else if (m_loopEnd > 0) {
+        ma_data_source_set_loop_point_in_pcm_frames(decoder, 0, m_loopEnd);
+    }
+}
+
 void MusicPlayer::setOggLoop(const QByteArray& musicFile, ma_decoder* decoder){
-    qWarning() << "setOggLoop: opening" << musicFile;
     stb_vorbis* vorbis = stb_vorbis_open_filename(musicFile.constData(), 0, nullptr);
     if (!vorbis){qWarning() << "miniaudio: stb_vorbis failed to open" << musicFile; return;}
 

@@ -4,6 +4,8 @@
 #include <QString>
 #include <QTimer>
 #include <QUrl>
+#include <QFile>
+#include <QtEndian>
 
 #include "miniaudio.h"
 
@@ -20,7 +22,7 @@ public:
     Q_INVOKABLE void load();
     Q_INVOKABLE void play(bool fromStart = true);
     Q_INVOKABLE void stop();
-    Q_INVOKABLE void fadeOut(int duration);
+    Q_INVOKABLE void fadeOut(int duration = 500);
 
     bool isPlaying();
     QUrl source() const { return m_source; }
@@ -67,5 +69,6 @@ private:
 
     AudioFormat detectMusicFormat(const QByteArray& fileHeader) const;
     void setLoop(const QByteArray& musicFile, ma_decoder* decoder);
+    void setWavLoop(QFile& musicFile, ma_decoder* decoder);
     void setOggLoop(const QByteArray& musicFile, ma_decoder* decoder);
 };

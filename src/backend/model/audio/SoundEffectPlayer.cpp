@@ -38,12 +38,11 @@ void SoundEffectPlayer::setSource(const QUrl& url){
     unload();
 
     auto& audio = AudioEngine::instance();
-    if (!audio.isReady() || m_source.isEmpty())
-        return;
+    if (!audio.isReady() || m_source.isEmpty()){return;}
 
     const QString localPath = m_source.toLocalFile();
     if (!QFileInfo::exists(localPath)) {
-        qWarning() << "SfxPlayer: file does not exist:" << localPath;
+        qWarning() << "miniaudio: file does not exist:" << localPath;
         return;
     }
 
@@ -51,7 +50,7 @@ void SoundEffectPlayer::setSource(const QUrl& url){
     const ma_uint32 flags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_PITCH;
 
     if (ma_sound_init_from_file(audio.engine(), encodedPath.constData(), flags, audio.soundEffectGroup(), nullptr, &m_sound) != MA_SUCCESS) {
-        qWarning() << "SfxPlayer: failed to load:" << localPath;
+        qWarning() << "miniaudio: failed to load:" << localPath;
         return;
     }
 
@@ -59,8 +58,7 @@ void SoundEffectPlayer::setSource(const QUrl& url){
     ma_sound_set_volume(&m_sound, m_volume);
 }
 
-void SoundEffectPlayer::setVolume(float volume)
-{
+void SoundEffectPlayer::setVolume(float volume){
     const float clamped = qBound(0.0f, volume, 1.0f);
     if (qFuzzyCompare(m_volume, clamped)){return;}
 
