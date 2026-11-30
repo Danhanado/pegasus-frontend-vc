@@ -33,6 +33,7 @@
 
 
 namespace {
+const QString SLUG_PREFIX = QStringLiteral("pegasus-slug:");
 QString default_db_path()
 {
     return paths::writableConfigDir() + QStringLiteral("/stats.db");
@@ -85,7 +86,7 @@ bool create_missing_tables(const QString& log_tag, SqliteDb& channel)
     return true;
 }
 
-int get_path_id(const QString& log_tag, const QString& game_key)
+int get_path_id(const QString& log_tag, const QString& game_key, bool insert_on_missing = true)
 {
     {
         QSqlQuery query;
@@ -99,7 +100,7 @@ int get_path_id(const QString& log_tag, const QString& game_key)
             return query.value(0).toInt();
     }
     // no hit -> insert
-    {
+    if (insert_on_missing) {
         QSqlQuery query;
         query.prepare(QStringLiteral("INSERT INTO paths VALUES(null, ?);"));
         query.addBindValue(game_key);
@@ -108,7 +109,7 @@ int get_path_id(const QString& log_tag, const QString& game_key)
             return -1;
         }
     }
-    {
+    if (insert_on_missing) {
         QSqlQuery query;
         query.prepare(QStringLiteral("SELECT last_insert_rowid() FROM paths;"));
         if (!query.exec()) {
@@ -137,10 +138,38 @@ void save_play_entry(const QString& log_tag, const int path_id, const QDateTime&
         print_query_error(log_tag, query);
 }
 
+void migrate_play_entry(const QString& log_tag, int old_path_id, int new_path_id)
+{
+    Q_ASSERT(old_path_id != -1);
+    Q_ASSERT(new_path_id != -1);
+
+    // update plays to use new path
+    QSqlQuery update_plays_query;
+    update_plays_query.prepare(QStringLiteral("UPDATE plays SET path_id = ? WHERE path_id = ?;"));
+    update_plays_query.addBindValue(new_path_id);
+    update_plays_query.addBindValue(old_path_id);
+    if (!update_plays_query.exec()) {
+        print_query_error(log_tag, update_plays_query);
+        return;
+    }
+
+    // delete old path
+    QSqlQuery delete_path_query;
+    delete_path_query.prepare(QStringLiteral("DELETE FROM paths WHERE id = ?;"));
+    delete_path_query.addBindValue(old_path_id);
+    if (!delete_path_query.exec())
+        print_query_error(log_tag, delete_path_query);
+}
+
 void update_modelgame(model::GameFile* const gamefile, const QDateTime& start_time, const qint64 duration)
 {
-    Q_ASSERT(gamefile);
-    gamefile->update_playstats(1, duration, start_time.addSecs(duration));
+    Q_ASSERT(gamefile && gamefile->parentGame());
+    model::Game* game = gamefile->parentGame();
+    if (game->hasSlug()) {
+        game->update_playstats(1, duration, start_time.addSecs(duration));
+    } else {
+        gamefile->update_playstats(1, duration, start_time.addSecs(duration));
+    }
 }
 
 } // namespace
@@ -191,30 +220,55 @@ Provider& PlaytimeStats::run(SearchContext& sctx)
         qint64 playtime { 0 };
         QDateTime last_played;
     };
-    HashMap<model::GameFile*, Stats> stat_map;
+    HashMap<model::Game*, Stats> stat_map_game;
+    HashMap<model::GameFile*, Stats> stat_map_gamefile;
+
+    QMutexLocker lock(&m_queue_guard);
 
     while (query.next()) {
         const QString path = query.value(0).toString();
-        model::GameFile* const game_ptr = sctx.gamefile_by_filepath(path); // TODO: URI support
-        if (!game_ptr)
-            continue;
-
         const qint64 start_epoch = query.value(1).toLongLong();
         const qint64 duration = query.value(2).toLongLong();
 
-        Stats& stats = stat_map[game_ptr];
-        stats.last_played = QDateTime::fromSecsSinceEpoch(start_epoch + duration);
-        stats.playtime += std::max(static_cast<qint64>(0), duration);
-        stats.playcount++;
+        const auto update_stats = [&](Stats& stats) {
+            stats.last_played = QDateTime::fromSecsSinceEpoch(start_epoch + duration);
+            stats.playtime += std::max(static_cast<qint64>(0), duration);
+            stats.playcount++;
+        };
+
+        if (path.startsWith(SLUG_PREFIX)) {
+            std::vector<model::Game*> games = sctx.games_by_slug(path.mid(SLUG_PREFIX.length()));
+            for (model::Game* game_ptr : games)
+                update_stats(stat_map_game[game_ptr]);
+        } else {
+            model::GameFile* game_ptr = sctx.gamefile_by_uri(path);
+            if (!game_ptr) {
+                game_ptr = sctx.gamefile_by_filepath(path);
+                // schedule a data migration if path is being used for a URI game
+                if (game_ptr && game_ptr->hasUri())
+                    m_pending_migrations.emplace_back(game_ptr);
+            }
+            if (game_ptr)
+                update_stats(stat_map_gamefile[game_ptr]);
+        }
     }
 
     // trigger update only once
     // TODO: C++17
-    for (const auto& pair : stat_map) {
+    for (const auto& pair : stat_map_game) {
+        model::Game* const game = pair.first;
+        const Stats& stats = pair.second;
+        game->update_playstats(stats.playcount, stats.playtime, stats.last_played);
+    }
+    for (const auto& pair : stat_map_gamefile) {
         model::GameFile* const gamefile = pair.first;
         const Stats& stats = pair.second;
         gamefile->update_playstats(stats.playcount, stats.playtime, stats.last_played);
     }
+
+    // process any migrations
+    if (m_active_migrations.empty())
+        start_processing();
 
     return *this;
 }
@@ -247,14 +301,15 @@ void PlaytimeStats::onGameFinished(model::GameFile* const gamefile)
 
 void PlaytimeStats::start_processing()
 {
-    Q_ASSERT(m_active_tasks.empty());
+    Q_ASSERT(m_active_tasks.empty() || m_active_migrations.empty());
 
     m_active_tasks.swap(m_pending_tasks);
+    m_active_migrations.swap(m_pending_migrations);
 
     QtConcurrent::run([this]{
         emit startedWriting();
 
-        while (!m_active_tasks.empty()) {
+        while (!m_active_tasks.empty() || !m_active_migrations.empty()) {
             for (const QueueEntry& entry : m_active_tasks)
                 update_modelgame(entry.gamefile, entry.launch_time, entry.duration);
 
@@ -273,10 +328,38 @@ void PlaytimeStats::start_processing()
             }
 
             for (const QueueEntry& entry : m_active_tasks) {
-                const QString path = ::clean_abs_path(entry.gamefile->fileinfo());
+                const model::Game* game = entry.gamefile->parentGame();
+                // file path as default
+                QString path = ::clean_abs_path(entry.gamefile->fileinfo());
+                // game slug overrides everything
+                if (game->hasSlug())
+                    path = SLUG_PREFIX + game->slug();
+                // otherwise use URI if provided
+                else if (entry.gamefile->hasUri())
+                    path = entry.gamefile->uri();
+
                 const int path_id = get_path_id(display_name(), path);
                 if (path_id >= 0)
                     save_play_entry(display_name(), path_id, entry.launch_time, entry.duration);
+            }
+
+            for (const MigrationQueueEntry& entry : m_active_migrations) {
+                // we don't have a uri to migrate??
+                if (!entry.gamefile->hasUri())
+                    continue;
+                const QString uri = entry.gamefile->uri();
+
+                const QString path = ::clean_abs_path(entry.gamefile->fileinfo());
+                const int old_path_id = get_path_id(display_name(), path, false);
+                // no path ID to migrate
+                if (old_path_id == -1)
+                    continue;
+
+                const int new_path_id = get_path_id(display_name(), uri);
+                if (new_path_id >= 0) {
+                    Log::info(LOGMSG("Migrating playtime stats for '%1'.").arg(uri));
+                    migrate_play_entry(display_name(), old_path_id, new_path_id);
+                }
             }
 
             channel.commit();
@@ -285,6 +368,8 @@ void PlaytimeStats::start_processing()
             QMutexLocker lock(&m_queue_guard);
             m_active_tasks.clear();
             m_active_tasks.swap(m_pending_tasks);
+            m_active_migrations.clear();
+            m_active_migrations.swap(m_pending_migrations);
         }
 
         emit finishedWriting();

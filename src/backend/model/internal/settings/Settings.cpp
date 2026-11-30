@@ -115,6 +115,39 @@ void Settings::setVerifyFiles(bool new_val)
     emit verifyFilesChanged();
 }
 
+void Settings::setScanOnLaunch(bool new_val)
+{
+    if (new_val == AppSettings::general.scan_on_launch)
+        return;
+
+    AppSettings::general.scan_on_launch = new_val;
+    AppSettings::save_config();
+
+    emit scanOnLaunchChanged();
+}
+
+void Settings::setHideDelayAfterLaunch(int new_val)
+{
+    if (new_val == AppSettings::general.hide_delay_after_launch)
+        return;
+
+    AppSettings::general.hide_delay_after_launch = new_val;
+    AppSettings::save_config();
+
+    emit hideDelayAfterLaunchChanged();
+}
+
+void Settings::setShowMissingGames(bool new_val)
+{
+    if (new_val == AppSettings::general.show_missing_games)
+        return;
+
+    AppSettings::general.show_missing_games = new_val;
+    AppSettings::save_config();
+
+    emit showMissingGamesChanged();
+}
+
 QStringList Settings::gameDirs() const
 {
     QSet<QString> dirset;

@@ -82,6 +82,7 @@ enum class GameAttrib : unsigned char {
     LAUNCH_CMD,
     LAUNCH_WORKDIR,
     SORT_BY,
+    SLUG,
 };
 
 
@@ -134,6 +135,7 @@ Metadata::Metadata(QString log_tag)
         { QStringLiteral("description"), GameAttrib::LONG_DESC },
         { QStringLiteral("release"), GameAttrib::RELEASE },
         { QStringLiteral("rating"), GameAttrib::RATING },
+        { QStringLiteral("slug"), GameAttrib::SLUG },
         // sort title variations
         { QStringLiteral("sorttitle"), GameAttrib::SORT_BY },
         { QStringLiteral("sortname"), GameAttrib::SORT_BY },
@@ -318,7 +320,9 @@ void Metadata::apply_game_entry(ParserState& ps, const metafile::Entry& entry, S
                     QFileInfo finfo(ps.dir, line);
                     if (AppSettings::general.verify_files && !finfo.exists()) {
                         print_warning(ps, entry, LOGMSG("Game file `%1` doesn't seem to exist").arg(::pretty_path(finfo)));
-                        continue;
+                        ps.cur_game->setMissing(true);
+                        if (!AppSettings::general.show_missing_games)
+                            continue;
                     }
 
                     QString path = ::clean_abs_path(finfo);
@@ -423,6 +427,10 @@ void Metadata::apply_game_entry(ParserState& ps, const metafile::Entry& entry, S
             break;
         case GameAttrib::SORT_BY:
             ps.cur_game->setSortBy(first_line_of(ps, entry));
+            break;
+        case GameAttrib::SLUG:
+            // normalize slug to lowercase
+            ps.cur_game->setSlug(first_line_of(ps, entry).toLower());
             break;
     }
 }

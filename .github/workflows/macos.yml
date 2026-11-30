@@ -1,19 +1,19 @@
 name: Build - MacOS
-on: [push, pull_request, workflow_dispatch]
+on: [workflow_dispatch]
 
 env:
   TOOLS_URL: https://github.com/mmatyas/pegasus-frontend/releases/download/alpha1
   QT_TARGET: macos-static
   QT_VERSION: qt51510
   QT_VERSION_PRETTY: "5.15.10"
-  SDL_VERSION: "2.0.20"
+  SDL_VERSION: "2.32.10"
 
 
 jobs:
   macos-static:
-    runs-on: macos-11
+    runs-on: macos-13
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with: {submodules: 'recursive', fetch-depth: 0, fetch-tags: true}
 
       - name: Get Qt
@@ -51,14 +51,14 @@ jobs:
           zip -r "../deploy/${ZIPNAME}" ./*
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: macos-static
           path: deploy
 
       - name: Deploy
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
-        uses: peaceiris/actions-gh-pages@v3
+        uses: peaceiris/actions-gh-pages@v4
         with:
           external_repository: mmatyas/pegasus-deploy-staging
           personal_token: ${{ secrets.PEGASUS_GHACTIONS_TOKEN }}

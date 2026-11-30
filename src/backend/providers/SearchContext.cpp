@@ -98,6 +98,16 @@ model::Game* SearchContext::create_game()
     return game_ptr;
 }
 
+std::vector<model::Game*> SearchContext::games_by_slug(const QString& slug) const
+{
+    std::vector<model::Game*> found_games;
+    for (const auto& pair : m_game_entries) {
+        if (pair.first->slug() == slug) 
+            found_games.emplace_back(pair.first);
+    }
+    return found_games;
+}
+
 model::Game* SearchContext::game_by_filepath(const QString& can_path) const
 {
     model::GameFile* const entry_ptr = gamefile_by_filepath(can_path);
@@ -155,8 +165,10 @@ model::GameFile* SearchContext::game_add_uri(model::Game& game, QString uri)
         return registered_ptr;
 
     auto* const entry_ptr = new model::GameFile(uri, game);
+    entry_ptr->setUri(uri);
     m_game_entries[&game].emplace_back(entry_ptr);
     m_uri_to_gamefile.emplace(uri, entry_ptr);
+    m_filepath_to_gamefile.emplace(::clean_abs_path(entry_ptr->fileinfo()), entry_ptr); // backwards compatibility with old relative path database
     return entry_ptr;
 }
 

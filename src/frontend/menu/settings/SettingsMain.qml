@@ -124,12 +124,37 @@ FocusScope {
             enabled: Qt.platform.os === "android"
         },
         SettingsEntry {
-            label: QT_TR_NOOP("Only show existing games")
+            label: QT_TR_NOOP("Scan for games on launch")
+            desc: QT_TR_NOOP("Scan for games every time Pegasus starts. You can disable this to improve loading times, but you will need to manually reload the game list to pick up changes.")
+            type: SettingsEntry.Type.Bool
+            boolValue: Internal.settings.scanOnLaunch
+            boolSetter: (val) => Internal.settings.scanOnLaunch = val
+            section: "gaming"
+        },
+        SettingsEntry {
+            label: QT_TR_NOOP("Hide Pegasus after launching a game")
+            desc: QT_TR_NOOP("Keeping Pegasus visible for a while hides the desktop until the game appears. On platforms that allow only one program on the screen, Pegasus always hides immediately.")
+            type: SettingsEntry.Type.Select
+            selectBox: hideDelayBox
+            selectValue: root.hideDelayLabel(Internal.settings.hideDelayAfterLaunch)
+            section: "gaming"
+        },
+        SettingsEntry {
+            label: QT_TR_NOOP("Validate game files")
             desc: QT_TR_NOOP("Check the game files and only show games that actually exist. You can disable this to improve loading times.")
             type: SettingsEntry.Type.Bool
             boolValue: Internal.settings.verifyFiles
             boolSetter: (val) => Internal.settings.verifyFiles = val
             section: "gaming"
+        },
+        SettingsEntry {
+            label: QT_TR_NOOP("Show missing games")
+            desc: QT_TR_NOOP("Show all detected games, including those that may not exist.")
+            type: SettingsEntry.Type.Bool
+            boolValue: Internal.settings.showMissingGames
+            boolSetter: (val) => Internal.settings.showMissingGames = val
+            section: "gaming"
+            enabled: Internal.settings.verifyFiles
         },
         SettingsEntry {
             label: QT_TR_NOOP("Enable/disable data sources...")
@@ -156,6 +181,7 @@ FocusScope {
                 desc: qsTr(model.desc) + api.tr
                 checked: model.boolValue
                 onCheckedChanged: model.boolSetter(checked)
+                enabled: model.enabled
             }
         }
 
@@ -227,6 +253,41 @@ FocusScope {
 
         onClose: options.focus = true
         onSelect: Internal.settings.locales.currentIndex = index
+    }
+    // `value` is the delay in seconds, -1 means never hide
+    ListModel {
+        id: hideDelayModel
+        ListElement { name: QT_TR_NOOP("Immediately"); value: 0 }
+        ListElement { name: QT_TR_NOOP("After 2 seconds"); value: 2 }
+        ListElement { name: QT_TR_NOOP("After 5 seconds"); value: 5 }
+        ListElement { name: QT_TR_NOOP("After 10 seconds"); value: 10 }
+        ListElement { name: QT_TR_NOOP("Never"); value: -1 }
+    }
+    function hideDelayIndex(seconds) {
+        for (let i = 0; i < hideDelayModel.count; i++) {
+            if (hideDelayModel.get(i).value === seconds)
+                return i;
+        }
+        return -1;
+    }
+    function hideDelayLabel(seconds) {
+        const idx = hideDelayIndex(seconds);
+        if (idx >= 0)
+            return qsTr(hideDelayModel.get(idx).name) + api.tr;
+        if (seconds < 0)
+            return qsTr("Never") + api.tr;
+        return qsTr("After %1 seconds").arg(seconds) + api.tr;
+    }
+
+    MultivalueBox {
+        id: hideDelayBox
+        z: 3
+
+        model: hideDelayModel
+        index: root.hideDelayIndex(Internal.settings.hideDelayAfterLaunch)
+
+        onClose: options.focus = true
+        onSelect: Internal.settings.hideDelayAfterLaunch = hideDelayModel.get(index).value
     }
     MultivalueBox {
         id: themeBox
