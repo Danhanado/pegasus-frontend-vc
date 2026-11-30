@@ -23,3 +23,4 @@ CONFIG += lrelease embed_translations
 # Deployment
 
 include(install.pri)
+android: include(C:/Users/Danhanado/AppData/Local/Android/Sdk/android_openssl/openssl.pri)

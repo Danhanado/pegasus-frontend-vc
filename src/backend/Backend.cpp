@@ -28,6 +28,9 @@
 
 // For type registration
 #include "model/Api.h"
+#include "model/audio/AudioEngine.h"
+#include "model/audio/MusicPlayer.h"
+#include "model/audio/SoundEffectPlayer.h"
 #include "model/keys/Key.h"
 #include "model/gaming/Assets.h"
 #include "model/gaming/GameFile.h"
@@ -40,6 +43,7 @@
 
 #include <QGuiApplication>
 #include <QQmlEngine>
+#include <QTimer>
 
 #if defined(WITH_SDL_GAMEPAD) || defined(WITH_SDL_POWER)
 #include <SDL.h>
@@ -66,6 +70,21 @@ void create_config_dirs()
     QDir configDir(paths::writableConfigDir());
     if (!configDir.mkpath(QStringLiteral("themes/")))
         Log::warning(LOGMSG("Failed to automatically create the `themes` directory"));
+}
+
+// On some platforms only one program can draw to the screen at a time,
+// so Pegasus must hide its frontend as soon as the game has started.
+bool platform_requires_hiding()
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    const QString platform = QGuiApplication::platformName();
+    return platform == QLatin1String("eglfs")
+        || platform == QLatin1String("linuxfb")
+        || platform == QLatin1String("vkkhrdisplay")
+        || platform.startsWith(QLatin1String("minimal"));
+#endif
 }
 
 void register_api_classes()
@@ -96,6 +115,10 @@ void register_api_classes()
     qqsfpm::registerFiltersTypes();
     qqsfpm::registerProxyRoleTypes();
     qqsfpm::registerQQmlSortFilterProxyModelTypes();
+    //miniaudio
+    qmlRegisterType<MusicPlayer>("Miniaudio", 1, 0, "MusicPlayer");
+    qmlRegisterType<SoundEffectPlayer>("Miniaudio", 1, 0, "SoundEffectPlayer");
+    qmlRegisterSingletonInstance("Miniaudio", 1, 0, "AudioEngine", &AudioEngine::instance());
 }
 
 void on_app_close(AppCloseType type)
@@ -139,8 +162,10 @@ Backend::Backend()
 
 Backend::~Backend()
 {
+    delete m_hide_timer;
     delete m_launcher;
     delete m_frontend;
+    delete m_audio;
     delete m_providerman;
     delete m_api_private;
     delete m_api_public;
@@ -166,13 +191,22 @@ Backend::Backend(const CliArgs& args)
 
     m_api_public = new model::ApiObject(args);
     m_api_private = new model::Internal(args);
+
     m_frontend = new FrontendLayer(m_api_public, m_api_private);
     m_launcher = new ProcessLauncher();
     m_providerman = new ProviderManager();
 
+    m_hide_timer = new QTimer();
+    m_hide_timer->setSingleShot(true);
+    QObject::connect(m_hide_timer, &QTimer::timeout, [this](){
+        Log::info(LOGMSG("Hiding the frontend after the configured delay"));
+        m_frontend->teardown();
+    });
+
     // the following communication is required because process handling
     // and destroying/rebuilding the frontend stack are asynchronous tasks;
-    // see the relevant classes
+    // see the relevant classes. Depending on the settings and the platform,
+    // the frontend may also be kept alive while the game runs.
 
     // the Api asks the Launcher to start the game
     QObject::connect(m_api_public, &model::ApiObject::launchGameFile,
@@ -183,6 +217,8 @@ Backend::Backend(const CliArgs& args)
     QObject::connect(m_launcher, &ProcessLauncher::processLaunchOk,
                      m_api_public, &model::ApiObject::onGameLaunchOk);
 
+
+
     QObject::connect(m_api_public, &model::ApiObject::gameFileLaunched,
                      m_providerman, &ProviderManager::onGameLaunched);
 
@@ -192,15 +228,17 @@ Backend::Backend(const CliArgs& args)
     QObject::connect(m_launcher, &ProcessLauncher::processLaunchOk,
                      [this](){ onProcessLaunched(); });
 
+
     QObject::connect(m_frontend, &FrontendLayer::teardownComplete,
                      m_launcher, &ProcessLauncher::onTeardownComplete);
 
     // when the game ends, the Launcher wakes up the Api and the Frontend
     QObject::connect(m_launcher, &ProcessLauncher::processFinished,
                      m_api_public, &model::ApiObject::onGameProcessFinished);
+    QObject::connect(m_launcher, &ProcessLauncher::processFinished,
+                     &AudioEngine::instance(), &AudioEngine::resumeEngine);
     QObject::connect(m_api_public, &model::ApiObject::gameFileFinished,
                      m_providerman, &ProviderManager::onGameFinished);
-
     QObject::connect(m_launcher, &ProcessLauncher::processFinished,
                      [this](){ onProcessFinished(); });
 
@@ -213,7 +251,6 @@ Backend::Backend(const CliArgs& args)
                      m_api_public->keysPtr(), &model::Keys::refresh_keys);
     QObject::connect(m_api_private->settingsPtr(), &model::Settings::providerReloadingRequested,
                      [this](){ onScanRequested(true); });
-
     QObject::connect(m_api_public, &model::ApiObject::favoritesChanged,
                      [this](){ onFavoritesChanged(); });
 
@@ -230,8 +267,10 @@ Backend::Backend(const CliArgs& args)
                      m_api_private->scannerPtr(), &model::ScannerState::onUiReady);
 
     // partial QML reload
+
     QObject::connect(&m_api_private->meta(), &model::Meta::qmlClearCacheRequested,
                      m_frontend, &FrontendLayer::clearCache);
+
 
     // quit/reboot/shutdown request
     QObject::connect(&m_api_private->system(), &model::System::appCloseRequested, on_app_close);
@@ -268,13 +307,35 @@ void Backend::onFavoritesChanged()
 
 void Backend::onProcessLaunched()
 {
-    m_frontend->teardown();
+    int delay_sec = AppSettings::general.hide_delay_after_launch;
+    if (delay_sec != 0 && platform_requires_hiding()) {
+        Log::info(LOGMSG("This platform allows only one program on the screen, hiding Pegasus immediately"));
+        delay_sec = 0;
+    }
+
+    if (delay_sec == 0) {
+        m_frontend->teardown();
+    }
+    else if (delay_sec > 0) {
+        Log::info(LOGMSG("Keeping the frontend visible for %1 seconds").arg(delay_sec));
+        m_hide_timer->start(delay_sec * 1000);
+    }
+    else {
+        Log::info(LOGMSG("Keeping the frontend visible while the program runs"));
+    }
+    //m_audio->suspendEngine();
     m_api_private->gamepad().stop();
 }
 
 void Backend::onProcessFinished()
 {
-    m_frontend->rebuild();
+    m_hide_timer->stop();
+
+    if (m_frontend->isLoaded())
+        m_frontend->bringToFront();
+    else
+        m_frontend->rebuild();
+
     m_api_private->gamepad().start(m_args);
 }
 
