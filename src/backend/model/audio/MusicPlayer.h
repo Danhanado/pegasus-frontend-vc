@@ -13,7 +13,7 @@ class MusicPlayer : public QObject{
     Q_OBJECT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
-    Q_PROPERTY(bool playing READ isPlaying NOTIFY isPlayingChanged)
+    Q_PROPERTY(bool playing READ isPlaying NOTIFY playingChanged)
 
 public:
     explicit MusicPlayer(QObject* parent = nullptr);
@@ -36,7 +36,7 @@ signals:
     void sourceChanged();
     void volumeChanged();
     void loopChanged();
-    void isPlayingChanged();
+    void playingChanged();
 
 
 private:

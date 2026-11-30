@@ -21,7 +21,7 @@ MusicPlayer::MusicPlayer(QObject* parent)
     connect(&m_fadeTimer, &QTimer::timeout, this, [this]() {
         if (m_musicReady)
             ma_sound_stop(&m_music);
-        emit isPlayingChanged();
+        emit playingChanged();
     });
 }
 
@@ -57,7 +57,7 @@ void MusicPlayer::load(){
 
     auto& engine = AudioEngine::instance();
     if (!engine.isReady() || m_source.isEmpty()){
-        emit isPlayingChanged();
+        emit playingChanged();
         return;
     }
 
@@ -67,7 +67,7 @@ void MusicPlayer::load(){
     if (!fileInfo.exists() || !fileInfo.isFile()){
         qWarning() << "miniaudio: file does not exist:" << m_musicPath;
         m_musicPath.clear();
-        emit isPlayingChanged();
+        emit playingChanged();
         return;
     }
 
@@ -79,7 +79,7 @@ void MusicPlayer::load(){
         qWarning() << "miniaudio: failed to initialize decoder:"
                    << m_musicPath << "Error:" << result;
         m_musicPath.clear();
-        emit isPlayingChanged();
+        emit playingChanged();
         return;
     }
 
@@ -101,12 +101,12 @@ void MusicPlayer::load(){
 
         ma_decoder_uninit(&m_decoder);
         m_musicPath.clear();
-        emit isPlayingChanged();
+        emit playingChanged();
         return;
     }
     m_musicReady = true;
     ma_sound_set_volume(&m_music, m_volume);
-    emit isPlayingChanged();
+    emit playingChanged();
 }
 
 
@@ -120,14 +120,14 @@ void MusicPlayer::play(bool fromStart){
         qWarning() << "miniaudio: failed to start music:" << m_musicPath;
         return;
     }
-    emit isPlayingChanged();
+    emit playingChanged();
 }
 
 void MusicPlayer::stop(){
     if (!m_musicReady){return;}
     m_fadeTimer.stop();
     ma_sound_stop(&m_music);
-    emit isPlayingChanged();
+    emit playingChanged();
 }
 
 void MusicPlayer::fadeOut(int duration){

@@ -9,6 +9,8 @@ class SoundEffectPlayer : public QObject{
     Q_OBJECT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    //Q_PROPERTY(bool playing READ isPlaying NOTIFY playingChanged)
+
 
 public:
     explicit SoundEffectPlayer(QObject* parent = nullptr);
@@ -20,6 +22,8 @@ public:
     float volume() const { return m_volume; }
     void setVolume(float volume);
 
+    //bool isPlaying();
+
     Q_INVOKABLE void play();
     Q_INVOKABLE void stop();
 
@@ -27,6 +31,7 @@ public:
 signals:
     void sourceChanged();
     void volumeChanged();
+    //void playingChanged();
 
 
 private:
