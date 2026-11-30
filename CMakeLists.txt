@@ -25,7 +25,7 @@ cmake_policy(SET CMP0071 NEW)  # Enable processing Qt generated files
 option(PEGASUS_USE_SDL2_GAMEPAD "Use SDL2 for gamepad support" ON)
 option(PEGASUS_USE_SDL2_POWER "Use SDL2 for battery info support" ON)
 option(PEGASUS_ENABLE_APNG "Enable animated PNG support" OFF)
-option(PEGASUS_STATIC_CXX "Link stdc++ statically" OFF)
+option(PEGASUS_STATIC_CXX "Link stdc++ statically" ON)
 option(PEGASUS_ENABLE_LTO "Allow link-time optimizations (slow to build)" ON)
 
 
@@ -36,6 +36,7 @@ if(PEGASUS_ENABLE_APNG)
     add_subdirectory(thirdparty/apng)
 endif()
 add_subdirectory(thirdparty/SortFilterProxyModel)
+add_subdirectory(thirdparty/miniaudio)
 add_subdirectory(assets)
 add_subdirectory(src)
 

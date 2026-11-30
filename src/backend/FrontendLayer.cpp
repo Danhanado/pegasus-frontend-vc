@@ -92,7 +92,6 @@ void FrontendLayer::teardown()
 void FrontendLayer::bringToFront()
 {
     Q_ASSERT(m_engine);
-
     const auto root_objects = m_engine->rootObjects();
     if (root_objects.isEmpty())
         return;
